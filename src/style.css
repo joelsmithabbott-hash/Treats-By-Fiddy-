@@ -1,0 +1,195 @@
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f8f4e9;
+  color: #211b13;
+}
+
+button {
+  cursor: pointer;
+  font: inherit;
+}
+
+.app {
+  width: 100%;
+  overflow: hidden;
+}
+
+.topbar {
+  height: 76px;
+  padding: 0 7%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #17130d;
+  color: white;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+.brand-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #f5c542;
+  color: #17130d;
+  font-weight: 900;
+}
+
+.menu-button {
+  border: 0;
+  background: transparent;
+  color: #f5c542;
+  font-size: 26px;
+}
+
+.hero {
+  min-height: 510px;
+  padding: 90px 8%;
+  background:
+    radial-gradient(circle at 85% 30%, #59401b 0, transparent 32%),
+    linear-gradient(135deg, #17130d, #292014);
+  color: white;
+  position: relative;
+}
+
+.eyebrow {
+  color: #d6a92e;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  margin-bottom: 22px;
+}
+
+.hero h1 {
+  font-size: clamp(48px, 10vw, 78px);
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -3px;
+}
+
+.hero h1 span {
+  color: #f5c542;
+}
+
+.hero-text {
+  max-width: 390px;
+  margin-top: 25px;
+  line-height: 1.8;
+  color: #d5cdbf;
+  font-size: 15px;
+}
+
+.order-button {
+  margin-top: 32px;
+  padding: 16px 25px;
+  border: 0;
+  border-radius: 8px;
+  background: #f5c542;
+  color: #17130d;
+  font-weight: 900;
+}
+
+.hero-decoration {
+  position: absolute;
+  right: 10%;
+  bottom: 45px;
+  font-size: 120px;
+  color: #f5c542;
+  opacity: .15;
+}
+
+.welcome {
+  padding: 75px 8%;
+  text-align: center;
+  max-width: 850px;
+  margin: auto;
+}
+
+.welcome h2 {
+  font-size: clamp(30px, 6vw, 44px);
+  line-height: 1.2;
+  margin-bottom: 20px;
+}
+
+.welcome > p:last-child {
+  color: #766d60;
+  line-height: 1.9;
+  max-width: 570px;
+  margin: auto;
+}
+
+.coming-soon {
+  margin: 0 6% 70px;
+  padding: 55px 8%;
+  background: #eee4d0;
+  border-radius: 18px;
+}
+
+.coming-soon span {
+  color: #99721b;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+.coming-soon h2 {
+  font-size: 30px;
+  margin: 20px 0 12px;
+}
+
+.coming-soon p {
+  color: #766d60;
+  line-height: 1.7;
+}
+
+footer {
+  background: #17130d;
+  color: white;
+  padding: 40px 8%;
+  text-align: center;
+}
+
+footer strong {
+  color: #f5c542;
+  letter-spacing: 3px;
+}
+
+footer p {
+  margin: 12px 0;
+  color: #d5cdbf;
+}
+
+footer small {
+  color: #8e8577;
+}
+
+@media (max-width: 480px) {
+  .hero {
+    min-height: 480px;
+    padding-top: 75px;
+  }
+
+  .hero-decoration {
+    font-size: 75px;
+  }
+
+  .coming-soon {
+    padding: 40px 7%;
+  }
+}
