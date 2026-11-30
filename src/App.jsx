@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   menuCategories,
   products,
@@ -9,6 +9,19 @@ import {
 import { supabase } from "./supabase.js";
 
 export default function App() {
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState("login");
+  const [authMethod, setAuthMethod] = useState("email");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPhone, setAuthPhone] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpPending, setOtpPending] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+
   const [category, setCategory] = useState("All");
   const [cart, setCart] = useState([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -24,6 +37,121 @@ export default function App() {
     payment: "Cash",
     note: ""
   });
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!error) setSession(data.session);
+      setAuthLoading(false);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, newSession) => {
+        setSession(newSession);
+        setAuthLoading(false);
+      }
+    );
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const handleAuth = async (event) => {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthMessage("");
+
+    try {
+      if (otpPending) {
+        const { error } = await supabase.auth.verifyOtp({
+          phone: authPhone.trim(),
+          token: otp.trim(),
+          type: "sms"
+        });
+
+        if (error) throw error;
+
+        setOtpPending(false);
+        setAuthMessage("Phone verified. You can now continue.");
+        return;
+      }
+
+      if (authMode === "signup") {
+        if (!authName.trim()) {
+          throw new Error("Please enter your full name.");
+        }
+
+        if (authMethod === "email") {
+          const { data, error } = await supabase.auth.signUp({
+            email: authEmail.trim(),
+            password: authPassword,
+            options: {
+              data: { full_name: authName.trim() }
+            }
+          });
+
+          if (error) throw error;
+
+          if (data.session) {
+            setSession(data.session);
+          } else {
+            setAuthMessage(
+              "Account created! Check your email and confirm your address before logging in."
+            );
+          }
+        } else {
+          const { data, error } = await supabase.auth.signUp({
+            phone: authPhone.trim(),
+            password: authPassword,
+            options: {
+              data: { full_name: authName.trim() }
+            }
+          });
+
+          if (error) throw error;
+
+          if (data.session) {
+            setSession(data.session);
+          } else {
+            setOtpPending(true);
+            setAuthMessage(
+              "A verification code has been requested. Enter the SMS code below."
+            );
+          }
+        }
+      } else {
+        const credentials = authMethod === "email"
+          ? {
+              email: authEmail.trim(),
+              password: authPassword
+            }
+          : {
+              phone: authPhone.trim(),
+              password: authPassword
+            };
+
+        const { data, error } =
+          await supabase.auth.signInWithPassword(credentials);
+
+        if (error) throw error;
+        setSession(data.session);
+      }
+    } catch (error) {
+      setAuthMessage(
+        error.message || "Something went wrong. Please try again."
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setAuthMessage(error.message);
+      return;
+    }
+    setCart([]);
+    setOrderReference("");
+  };
 
   const filteredProducts = useMemo(() => {
     return category === "All"
@@ -132,13 +260,8 @@ export default function App() {
         }
       );
 
-      if (error) {
-        throw error;
-      }
-
-      if (!data) {
-        throw new Error("No order confirmation was returned.");
-      }
+      if (error) throw error;
+      if (!data) throw new Error("No order confirmation was returned.");
 
       setOrderReference(data);
       setCart([]);
@@ -153,7 +276,6 @@ export default function App() {
       });
 
       window.scrollTo({ top: 0, behavior: "smooth" });
-
     } catch (error) {
       console.error("Order submission failed:", error);
       setMessage(
@@ -172,7 +294,8 @@ export default function App() {
     borderRadius: "9px",
     background: "#fffdf8",
     color: "#211b13",
-    fontSize: "15px"
+    fontSize: "15px",
+    boxSizing: "border-box"
   };
 
   const labelStyle = {
@@ -182,18 +305,214 @@ export default function App() {
     fontSize: "14px"
   };
 
+  if (authLoading) {
+    return (
+      <main style={authPageStyle}>
+        <h2 style={{ color: "#f5c542" }}>TREATS BY FIDDY</h2>
+        <p>Loading your account...</p>
+      </main>
+    );
+  }
+
+  if (!session) {
+    return (
+      <main style={authPageStyle}>
+        <section style={authCardStyle}>
+          <div style={{ fontSize: "42px" }}>🍔 🧇</div>
+          <h1 style={{ color: "#f5c542", marginBottom: "5px" }}>
+            TREATS BY FIDDY
+          </h1>
+          <p style={{ color: "#e8dfd0", marginTop: "0" }}>
+            Wholesome taste. Always.
+          </p>
+
+          <h2 style={{ marginTop: "30px" }}>
+            {otpPending
+              ? "Verify your phone"
+              : authMode === "login"
+                ? "Welcome back!"
+                : "Create your account"}
+          </h2>
+
+          {!otpPending && (
+            <>
+              <div style={authToggleStyle}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod("email");
+                    setAuthMessage("");
+                  }}
+                  style={authMethod === "email" ? activeAuthTab : authTab}
+                >
+                  Email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod("phone");
+                    setAuthMessage("");
+                  }}
+                  style={authMethod === "phone" ? activeAuthTab : authTab}
+                >
+                  Phone
+                </button>
+              </div>
+
+              <div style={authToggleStyle}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("login");
+                    setAuthMessage("");
+                  }}
+                  style={authMode === "login" ? activeAuthTab : authTab}
+                >
+                  Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("signup");
+                    setAuthMessage("");
+                  }}
+                  style={authMode === "signup" ? activeAuthTab : authTab}
+                >
+                  Sign up
+                </button>
+              </div>
+            </>
+          )}
+
+          <form onSubmit={handleAuth}>
+            {otpPending ? (
+              <label style={authLabelStyle}>
+                SMS verification code
+                <input
+                  style={authInputStyle}
+                  value={otp}
+                  onChange={e => setOtp(e.target.value)}
+                  placeholder="Enter the code"
+                  inputMode="numeric"
+                  required
+                />
+              </label>
+            ) : (
+              <>
+                {authMode === "signup" && (
+                  <label style={authLabelStyle}>
+                    Full name
+                    <input
+                      style={authInputStyle}
+                      value={authName}
+                      onChange={e => setAuthName(e.target.value)}
+                      placeholder="Your full name"
+                      required
+                    />
+                  </label>
+                )}
+
+                {authMethod === "email" ? (
+                  <label style={authLabelStyle}>
+                    Email address
+                    <input
+                      style={authInputStyle}
+                      type="email"
+                      value={authEmail}
+                      onChange={e => setAuthEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      required
+                    />
+                  </label>
+                ) : (
+                  <label style={authLabelStyle}>
+                    Phone number
+                    <input
+                      style={authInputStyle}
+                      type="tel"
+                      value={authPhone}
+                      onChange={e => setAuthPhone(e.target.value)}
+                      placeholder="+234..."
+                      required
+                    />
+                  </label>
+                )}
+
+                <label style={authLabelStyle}>
+                  Password
+                  <input
+                    style={authInputStyle}
+                    type="password"
+                    value={authPassword}
+                    onChange={e => setAuthPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    minLength={6}
+                    required
+                  />
+                </label>
+              </>
+            )}
+
+            <button
+              type="submit"
+              disabled={authBusy}
+              style={authSubmitStyle}
+            >
+              {authBusy
+                ? "Please wait..."
+                : otpPending
+                  ? "Verify phone"
+                  : authMode === "login"
+                    ? "Login"
+                    : "Create account"}
+            </button>
+          </form>
+
+          {authMessage && (
+            <p style={authMessageStyle}>{authMessage}</p>
+          )}
+
+          {otpPending && (
+            <button
+              type="button"
+              onClick={() => {
+                setOtpPending(false);
+                setOtp("");
+                setAuthMessage("");
+              }}
+              style={authBackStyle}
+            >
+              Go back
+            </button>
+          )}
+
+          <p style={{
+            color: "#c8bda9",
+            fontSize: "12px",
+            marginTop: "25px"
+          }}>
+            Your delicious experience starts here.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="app">
-
       <header className="topbar">
         <div className="brand">
           <span className="brand-icon">TF</span>
           <span>TREATS BY FIDDY</span>
         </div>
-
-        <a className="cart-link" href="#cart">
-          🛒 Cart ({itemCount})
-        </a>
+        <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+          <a className="cart-link" href="#cart">
+            🛒 Cart ({itemCount})
+          </a>
+          <button onClick={logout} className="add-button">
+            Logout
+          </button>
+        </div>
       </header>
 
       {orderReference && (
@@ -204,9 +523,7 @@ export default function App() {
           textAlign: "center"
         }}>
           <h2>🎉 Order received!</h2>
-          <p style={{ marginTop: "10px" }}>
-            Thank you for ordering from Treats By Fiddy.
-          </p>
+          <p>Thank you for ordering from Treats By Fiddy.</p>
           <p style={{ marginTop: "12px", fontWeight: "bold" }}>
             Your order reference:
           </p>
@@ -217,9 +534,7 @@ export default function App() {
           }}>
             {orderReference}
           </strong>
-          <p style={{ marginTop: "12px" }}>
-            Your order is awaiting confirmation.
-          </p>
+          <p>Your order is awaiting confirmation.</p>
           <button
             className="add-button"
             style={{ marginTop: "15px" }}
@@ -270,11 +585,7 @@ export default function App() {
           {menuCategories.map(item => (
             <button
               key={item}
-              className={
-                category === item
-                  ? "category active"
-                  : "category"
-              }
+              className={category === item ? "category active" : "category"}
               onClick={() => setCategory(item)}
             >
               {item}
@@ -301,7 +612,6 @@ export default function App() {
               <div className="product-info">
                 <h3>{product.name}</h3>
                 <p>{product.description}</p>
-
                 <div className="product-bottom">
                   <strong>{formatPrice(product.price)}</strong>
                   <button
@@ -350,7 +660,6 @@ export default function App() {
                   <strong>{item.name}</strong>
                   <p>{formatPrice(item.price)} each</p>
                 </div>
-
                 <div className="quantity">
                   <button onClick={() => changeQuantity(item.id, -1)}>
                     −
@@ -394,7 +703,6 @@ export default function App() {
         <h2 style={{ fontSize: "32px", marginBottom: "12px" }}>
           Checkout
         </h2>
-
         <p style={{
           color: "#766d60",
           lineHeight: "1.7",
@@ -415,9 +723,7 @@ export default function App() {
                 style={inputStyle}
                 required
                 value={customer.name}
-                onChange={e =>
-                  updateCustomer("name", e.target.value)
-                }
+                onChange={e => updateCustomer("name", e.target.value)}
                 placeholder="Your full name"
               />
             </label>
@@ -429,9 +735,7 @@ export default function App() {
                 type="tel"
                 required
                 value={customer.phone}
-                onChange={e =>
-                  updateCustomer("phone", e.target.value)
-                }
+                onChange={e => updateCustomer("phone", e.target.value)}
                 placeholder="Your phone number"
               />
             </label>
@@ -441,9 +745,7 @@ export default function App() {
               <select
                 style={inputStyle}
                 value={customer.orderType}
-                onChange={e =>
-                  updateCustomer("orderType", e.target.value)
-                }
+                onChange={e => updateCustomer("orderType", e.target.value)}
               >
                 <option value="Pickup">Store pickup</option>
                 <option value="Delivery">Home delivery</option>
@@ -457,9 +759,7 @@ export default function App() {
                   style={{ ...inputStyle, minHeight: "90px" }}
                   required
                   value={customer.address}
-                  onChange={e =>
-                    updateCustomer("address", e.target.value)
-                  }
+                  onChange={e => updateCustomer("address", e.target.value)}
                   placeholder="Full address and nearby landmark"
                 />
               </label>
@@ -470,9 +770,7 @@ export default function App() {
               <select
                 style={inputStyle}
                 value={customer.payment}
-                onChange={e =>
-                  updateCustomer("payment", e.target.value)
-                }
+                onChange={e => updateCustomer("payment", e.target.value)}
               >
                 <option value="Cash">Cash</option>
                 <option value="Bank Transfer">Bank transfer</option>
@@ -484,9 +782,7 @@ export default function App() {
               <textarea
                 style={{ ...inputStyle, minHeight: "80px" }}
                 value={customer.note}
-                onChange={e =>
-                  updateCustomer("note", e.target.value)
-                }
+                onChange={e => updateCustomer("note", e.target.value)}
                 placeholder="Any special instructions?"
               />
             </label>
@@ -506,7 +802,6 @@ export default function App() {
                 <span>Order total</span>
                 <span>{formatPrice(total)}</span>
               </div>
-
               <p style={{
                 fontSize: "12px",
                 color: "#766d60",
@@ -530,7 +825,6 @@ export default function App() {
       <footer>
         <strong>TREATS BY FIDDY</strong>
         <p>Wholesome taste. Always.</p>
-
         <a
           href={`https://wa.me/${businessInfo.phone.replace("+", "")}`}
           target="_blank"
@@ -546,13 +840,105 @@ export default function App() {
         >
           💬 Contact Us on WhatsApp
         </a>
-
         <p style={{ marginTop: "18px" }}>
           Questions? We're happy to help.
         </p>
-
         <small>© 2026 Treats By Fiddy</small>
       </footer>
     </main>
   );
 }
+
+const authPageStyle = {
+  minHeight: "100vh",
+  background: "#17130d",
+  color: "#fffdf8",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "22px",
+  boxSizing: "border-box",
+  fontFamily: "Arial, sans-serif"
+};
+
+const authCardStyle = {
+  width: "100%",
+  maxWidth: "430px",
+  background: "#241e14",
+  border: "1px solid #55452b",
+  borderRadius: "18px",
+  padding: "30px 22px",
+  boxSizing: "border-box",
+  textAlign: "center"
+};
+
+const authToggleStyle = {
+  display: "flex",
+  gap: "8px",
+  margin: "15px 0"
+};
+
+const authTab = {
+  flex: 1,
+  padding: "12px 8px",
+  borderRadius: "8px",
+  border: "1px solid #655333",
+  background: "#17130d",
+  color: "#fffdf8",
+  fontWeight: "bold"
+};
+
+const activeAuthTab = {
+  ...authTab,
+  background: "#f5c542",
+  color: "#17130d",
+  border: "1px solid #f5c542"
+};
+
+const authLabelStyle = {
+  display: "block",
+  textAlign: "left",
+  fontWeight: "bold",
+  fontSize: "14px",
+  marginTop: "18px"
+};
+
+const authInputStyle = {
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "14px",
+  marginTop: "8px",
+  border: "1px solid #dfd4bf",
+  borderRadius: "9px",
+  background: "#fffdf8",
+  color: "#211b13",
+  fontSize: "16px"
+};
+
+const authSubmitStyle = {
+  width: "100%",
+  padding: "15px",
+  marginTop: "22px",
+  border: "none",
+  borderRadius: "9px",
+  background: "#f5c542",
+  color: "#17130d",
+  fontWeight: "900",
+  fontSize: "16px"
+};
+
+const authMessageStyle = {
+  color: "#f5c542",
+  fontSize: "14px",
+  lineHeight: "1.6",
+  marginTop: "18px"
+};
+
+const authBackStyle = {
+  marginTop: "15px",
+  padding: "10px 18px",
+  background: "transparent",
+  border: "1px solid #f5c542",
+  borderRadius: "8px",
+  color: "#f5c542"
+};
