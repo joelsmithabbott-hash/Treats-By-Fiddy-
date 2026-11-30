@@ -6,12 +6,15 @@ import {
   businessInfo,
   formatPrice
 } from "./data.js";
+import { supabase } from "./supabase.js";
 
 export default function App() {
   const [category, setCategory] = useState("All");
   const [cart, setCart] = useState([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [orderReference, setOrderReference] = useState("");
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -57,7 +60,7 @@ export default function App() {
     });
 
     setMessage(product.name + " added to your cart!");
-    setTimeout(() => setMessage(""), 2500);
+    window.setTimeout(() => setMessage(""), 2500);
   };
 
   const changeQuantity = (id, amount) => {
@@ -79,7 +82,7 @@ export default function App() {
     }));
   };
 
-  const placeOrder = event => {
+  const placeOrder = async event => {
     event.preventDefault();
 
     if (!cart.length) {
@@ -100,9 +103,65 @@ export default function App() {
       return;
     }
 
-    alert(
-      "Your checkout details are ready! Online order submission will be activated when your existing database is connected."
-    );
+    setSubmitting(true);
+    setMessage("");
+
+    const orderItems = cart.map(item => ({
+      product_id: item.id,
+      name: item.name,
+      quantity: item.quantity,
+      unit_price: item.price,
+      subtotal: item.price * item.quantity
+    }));
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "place_customer_order",
+        {
+          p_customer_name: customer.name.trim(),
+          p_customer_phone: customer.phone.trim(),
+          p_order_type: customer.orderType,
+          p_delivery_address:
+            customer.orderType === "Delivery"
+              ? customer.address.trim()
+              : null,
+          p_payment_method: customer.payment,
+          p_special_instructions: customer.note.trim(),
+          p_items: orderItems,
+          p_total: total
+        }
+      );
+
+      if (error) {
+        throw error;
+      }
+
+      if (!data) {
+        throw new Error("No order confirmation was returned.");
+      }
+
+      setOrderReference(data);
+      setCart([]);
+      setCheckoutOpen(false);
+      setCustomer({
+        name: "",
+        phone: "",
+        orderType: "Pickup",
+        address: "",
+        payment: "Cash",
+        note: ""
+      });
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+
+    } catch (error) {
+      console.error("Order submission failed:", error);
+      setMessage(
+        error.message || "We could not submit your order. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const inputStyle = {
@@ -131,10 +190,45 @@ export default function App() {
           <span className="brand-icon">TF</span>
           <span>TREATS BY FIDDY</span>
         </div>
+
         <a className="cart-link" href="#cart">
           🛒 Cart ({itemCount})
         </a>
       </header>
+
+      {orderReference && (
+        <section style={{
+          padding: "30px 7%",
+          background: "#e9f6e8",
+          color: "#174b25",
+          textAlign: "center"
+        }}>
+          <h2>🎉 Order received!</h2>
+          <p style={{ marginTop: "10px" }}>
+            Thank you for ordering from Treats By Fiddy.
+          </p>
+          <p style={{ marginTop: "12px", fontWeight: "bold" }}>
+            Your order reference:
+          </p>
+          <strong style={{
+            display: "block",
+            marginTop: "8px",
+            overflowWrap: "anywhere"
+          }}>
+            {orderReference}
+          </strong>
+          <p style={{ marginTop: "12px" }}>
+            Your order is awaiting confirmation.
+          </p>
+          <button
+            className="add-button"
+            style={{ marginTop: "15px" }}
+            onClick={() => setOrderReference("")}
+          >
+            Continue Shopping
+          </button>
+        </section>
+      )}
 
       <section className="hero">
         <p className="eyebrow">WELCOME TO TREATS BY FIDDY</p>
@@ -236,7 +330,7 @@ export default function App() {
           borderRadius: "10px",
           zIndex: 10
         }}>
-          ✓ {message}
+          {message}
         </div>
       )}
 
@@ -258,13 +352,13 @@ export default function App() {
                 </div>
 
                 <div className="quantity">
-                  <button
-                    onClick={() => changeQuantity(item.id, -1)}
-                  >−</button>
+                  <button onClick={() => changeQuantity(item.id, -1)}>
+                    −
+                  </button>
                   <strong>{item.quantity}</strong>
-                  <button
-                    onClick={() => changeQuantity(item.id, 1)}
-                  >+</button>
+                  <button onClick={() => changeQuantity(item.id, 1)}>
+                    +
+                  </button>
                 </div>
               </div>
             ))}
@@ -300,15 +394,20 @@ export default function App() {
         <h2 style={{ fontSize: "32px", marginBottom: "12px" }}>
           Checkout
         </h2>
+
         <p style={{
           color: "#766d60",
           lineHeight: "1.7",
           marginBottom: "25px"
         }}>
-          Complete your details below to prepare your order.
+          Complete your details to place your order.
         </p>
 
-        {checkoutOpen && (
+        {!checkoutOpen ? (
+          <p className="empty-cart">
+            Add items to your cart and tap Proceed to Checkout.
+          </p>
+        ) : (
           <form onSubmit={placeOrder}>
             <label style={labelStyle}>
               Full name
@@ -404,37 +503,27 @@ export default function App() {
                 fontSize: "19px",
                 fontWeight: "900"
               }}>
-                <span>Total</span>
+                <span>Order total</span>
                 <span>{formatPrice(total)}</span>
               </div>
+
               <p style={{
                 fontSize: "12px",
                 color: "#766d60",
                 marginTop: "10px"
               }}>
-                Delivery fees will be calculated when delivery
-                zones are connected.
+                Delivery fees will be confirmed by our team.
               </p>
             </div>
 
             <button
               type="submit"
               className="checkout-button"
-              disabled={cart.length === 0}
-              style={{
-                opacity: cart.length === 0 ? 0.5 : 1
-              }}
+              disabled={submitting || cart.length === 0}
             >
-              Place Order
+              {submitting ? "Submitting order..." : "Place Order"}
             </button>
           </form>
-        )}
-
-        {!checkoutOpen && (
-          <p className="empty-cart">
-            Add items to your cart and tap Proceed to Checkout
-            to enter your details.
-          </p>
         )}
       </section>
 
@@ -455,7 +544,7 @@ export default function App() {
             fontWeight: "900"
           }}
         >
-          <span>💬 Contact Us on WhatsApp</span>
+          💬 Contact Us on WhatsApp
         </a>
 
         <p style={{ marginTop: "18px" }}>
